@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Handmade Hub: handmade and handloom marketplace</title>
+<meta name="claude:search" content="A demo shopping site for handmade crafts and handlooms. Customers view maker details, pick colours and sizes, use a wishlist and cart, check out and request custom pieces; sellers add listings. Bright plum and peach design with drawn product pictures.">
+<style>
+:root{color-scheme:light;--bg:#fff6f1;--card:#fff;--ink:#2d1630;--main:#9b1b6e;--on:#fff;--soft:#ffe0d2;--line:#f0d3d6;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#1d0f20;--card:#2c1830;--ink:#fbeef6;--main:#ff8fce;--on:#2d1630;--soft:#47263f;--line:#54324f}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1d0f20;--card:#2c1830;--ink:#fbeef6;--main:#ff8fce;--on:#2d1630;--soft:#47263f;--line:#54324f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main,header{max-width:64rem;margin:auto;padding:.8rem}
+header,.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+header b{font-size:1.5rem;color:var(--main);margin-right:auto}
+a{color:var(--main)}
+button,.btn{font:600 .95rem system-ui,sans-serif;border:1.5px solid var(--main);background:var(--card);color:var(--main);padding:.45rem .8rem;border-radius:2rem;cursor:pointer;text-decoration:none}
+.go,button[aria-pressed=true]{background:var(--main);color:var(--on)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(10.5rem,1fr));gap:.8rem;margin-top:.8rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:.7rem;margin-bottom:.6rem}
+.card svg,.card img.pic{display:block;width:100%;height:9rem;object-fit:contain;background:var(--soft);border-radius:.7rem}
+.big svg,.big img.pic{height:16rem}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:1rem}
+.dot{width:2rem;height:2rem;padding:0;border:3px solid var(--card);outline:1px solid var(--line)}
+.dot[aria-pressed=true]{outline:3px solid var(--main)}
+form{display:grid;gap:.6rem;max-width:28rem}
+label{display:grid;font-weight:600}
+input,select,textarea{font:inherit;width:100%;padding:.55rem;border:1px solid var(--line);border-radius:.6rem;background:var(--card);color:var(--ink)}
+.hero{background:var(--soft);border-radius:1.2rem;padding:1.2rem}
+#msg{color:var(--main);font-weight:600}
+/* compact layout */
+body{font-size:15px;line-height:1.4}
+main,header{padding:.5rem .7rem}
+header{gap:.35rem;border-bottom:1px solid var(--line)}
+header b{font-size:1.3rem}
+button,.btn{font-size:.85rem;padding:.35rem .65rem;text-align:center;white-space:nowrap}
+h1{font-size:1.6rem;margin:0 0 .5rem}h2{font-size:1.25rem;margin:.3rem 0}p{margin:.5rem 0}
+#msg{margin:0}#msg:empty{display:none}
+.hero{padding:.8rem}.hero h2{margin-top:0}
+.grid{grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.5rem;margin-top:.5rem}
+.card{padding:.5rem;border-radius:.7rem;margin:0 0 .5rem}
+.grid .card{display:flex;flex-direction:column;gap:.2rem;margin:0}
+.grid .card .row,.grid .card>button{margin-top:auto}
+.card svg,.card img.pic{height:7rem}
+.chips{flex-wrap:nowrap;overflow-x:auto;gap:.35rem;padding-bottom:.3rem}
+.chips button{flex:none}
+@media(max-width:40rem){header{display:grid;grid-template-columns:repeat(4,1fr)}header b{grid-column:1/-1}header .btn{padding:.3rem .2rem}}
+</style>
+</head>
+<body>
+<header id="top"></header>
+<main><p id="msg" role="status"></p><div id="app"></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const sb=supabase.createClient('https://ugfvexkzxckkuwgfmear.supabase.co','sb_publishable_NAGOsYADAvzDpHu_Ivy1yg_GvMxHd6g');
+let makers=[],rows=[];
+const $=s=>document.querySelector(s);
+const load=(k,d=[])=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){say('Browser storage is full or blocked, so this may not be saved.')}};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const say=t=>$('#msg').textContent=t;
+const rs=n=>'₹'+Number(n).toLocaleString('en-IN');
+let users=load('users'),me={},items=[],reqs=load('reqs'),orders=load('orders'),cart=load('cart'),wish=load('wish');
+let signup=false,filter='All',query='',pick={};
+const COL={Red:'#c62f3b',Indigo:'#34449c',Green:'#23805a',Mustard:'#d99a0b',Pink:'#d9528f',Black:'#333333'};
+const CATS=['All','Handloom','Embroidery','Natural dye','Pottery','Glass','Woodwork','Jewellery','Painting','Dolls','Others'];
+const ARTISTS=[['Weaver','saree','Indigo'],['Embroidery & Needlework Artist','bag','Pink'],['Natural Dyer','hang','Green'],['Potter & Ceramicist','pot','Red'],['Glassblower','pot','Indigo'],['Woodworker & Carpenter','toy','Mustard'],['Jeweler & Metalsmith','bag','Mustard'],['Traditional & Fine Art Painter','hang','Red'],['Bead & Doll Maker','toy','Pink'],['Live Painter','hang','Indigo']].map((a,i)=>({craft:a[0],kind:a[1],col:a[2],name:'Sample artist '+(i+1),phone:'00000 000'+(11+i)}));
+let bookings=load('bookings'),artist=0;
+const TYPES=['Cotton saree','Silk saree','Dupatta','Wooden toy','Wall hanging','Pottery','Tote bag','Jewellery','Other'];
+const S=(id,title,cat,price,kind,maker,town,n,about)=>({id,title,cat,price,kind,maker,town,about,phone:'00000 0000'+n,email:'maker'+n+'@example.com'});
+const samples=[
+S('s1','Mangalagiri cotton saree','Handloom',1800,'saree','Sample weaver Lakshmi','Mangalagiri',1,'Light handwoven cotton with a contrast border.'),
+S('s2','Uppada silk saree','Handloom',7500,'saree','Sample weaver Ravi','Uppada',2,'Soft silk with woven motifs.'),
+S('s3','Etikoppaka wooden toy','Craft',650,'toy','Sample artisan Suresh','Etikoppaka',3,'Turned wood with a lacquer finish.'),
+S('s4','Kalamkari wall hanging','Craft',1200,'hang','Sample artist Padma','Pedana',4,'Hand-printed cloth for your wall.'),
+S('s5','Embroidered tote bag','Craft',450,'bag','Sample maker Anitha','Rajahmundry',5,'Your name stitched on request.'),
+S('s6','Terracotta pot','Craft',350,'pot','Sample potter Venkat','Kakinada',6,'Wheel-thrown clay pot.')];
+samples.push(...[['Handwoven stole','Handloom',900],['Embroidered cushion cover','Craft',550],['Naturally dyed dupatta','Handloom',1100],['Glazed ceramic vase','Craft',800],['Blown glass vase','Craft',1500],['Carved wooden box','Craft',950],['Handmade metal pendant','Craft',1300],['Folk art painting','Craft',2500],['Handmade bead doll','Craft',400],['Live-style event painting','Craft',5000]].map(([title,cat,price],i)=>{const x=ARTISTS[i];return{id:'a'+i,title,cat,price,kind:x.kind,maker:x.name,town:'Sample town',phone:x.phone,about:'Made by a '+x.craft.toLowerCase()+'. Sample listing.'}}));
+const SC={s3:'Woodwork',s4:'Painting',s5:'Embroidery',s6:'Pottery',a0:'Handloom',a1:'Embroidery',a2:'Natural dye',a3:'Pottery',a4:'Glass',a5:'Woodwork',a6:'Jewellery',a7:'Painting',a8:'Dolls',a9:'Painting'};
+samples.forEach(p=>p.cat=SC[p.id]||p.cat);
+const all=()=>[...items.map((p,i)=>({id:p.id||'u'+i,kind:'bag',about:'Listed by a seller.',...p})),...samples];
+function art(kind,c){const d={
+saree:`<path d="M62 12h36l30 96H32z" fill="${c}"/><path d="M36 94h88l4 14H32z" fill="#f2b632"/><path d="M62 12l40 96h14L76 12z" fill="#f2b632" opacity=".7"/>`,
+toy:`<circle cx="80" cy="34" r="20" fill="#f2c79a"/><path d="M62 56h36l14 52H48z" fill="${c}"/><path d="M57 80h46" stroke="#f2b632" stroke-width="8"/>`,
+hang:`<path d="M30 18h100" stroke="#8a5a2b" stroke-width="6"/><path d="M42 20h76v78l-38 14-38-14z" fill="${c}"/><circle cx="80" cy="60" r="22" fill="#f2b632"/><circle cx="80" cy="60" r="9" fill="#fff"/>`,
+bag:`<path d="M58 48c0-44 44-44 44 0" fill="none" stroke="#8a5a2b" stroke-width="7"/><path d="M40 44h80l-8 66H48z" fill="${c}"/><path d="M45 72h70" stroke="#f2b632" stroke-width="10" stroke-dasharray="9 5"/>`,
+pot:`<path d="M62 24h36l-6 18c40 16 34 66-12 68s-52-52-12-68z" fill="${c}"/><path d="M48 72q32 16 64 0" fill="none" stroke="#f2b632" stroke-width="6"/>`}[kind];
+return `<svg viewBox="0 0 160 120" role="img" aria-label="Illustration">${d}</svg>`}
+const pic=(p,c)=>p.photo?`<img class="pic" src="${esc(p.photo)}" alt="${esc(p.title)}">`:art(p.kind,c||COL.Red);
+const go=h=>{if(location.hash==='#'+h)render();else location.hash=h};
+const need=role=>{if(me.role===role)return false;go('login');setTimeout(()=>say('Log in as a '+role+' first.'));return true};
+const mine=a=>a.filter(x=>x.by===me.contact);
+const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
+const card=p=>`<div class="card"><a href="#p-${p.id}">${pic(p)}<div>${esc(p.title)}</div></a><b>${rs(p.price)}</b><div>${esc(p.maker)}</div><div class="row"><a class="btn" href="#p-${p.id}">View</a><button data-wish="${p.id}" aria-label="Wishlist">${mine(wish).some(w=>w.id===p.id)?'♥':'♡'}</button></div></div>`;
+function grid(){const l=all().filter(p=>(filter==='All'||p.cat===filter||(filter==='Others'&&!CATS.includes(p.cat)))&&(p.title+p.maker+p.town).toLowerCase().includes(query.toLowerCase()));$('#grid').innerHTML=l.map(card).join('')||'<p>No matches.</p>'}
+function render(){
+const h=location.hash.slice(1)||(me.role?'shop':'login'),a=$('#app');say('');
+$('#top').innerHTML=h==='login'?'<b>Handmade Hub</b><a class="btn" href="#shop">Browse first</a>':`<b>Handmade Hub</b><a class="btn" href="#shop">Shop</a><a class="btn" href="#wishlist">♡ ${mine(wish).length}</a><a class="btn" href="#cart">Cart ${mine(cart).reduce((n,x)=>n+x.qty,0)}</a><a class="btn" href="#custom">Customise</a><a class="btn" href="#artists">Artists</a><a class="btn" href="#sell">Sell</a><a class="btn" href="#${me.role?'account':'login'}">${me.role?'Account':'Log in'}</a>`;
+if(h==='login'){
+a.innerHTML=`<div class="two"><div class="hero"><h1>Handmade, straight from the maker</h1><div class="grid">${[['saree','Indigo','Handlooms from weavers'],['toy','Green','Crafts from artisans'],['bag','Pink','Made your way']].map(x=>`<div class="card">${art(x[0],COL[x[1]])}${x[2]}</div>`).join('')}</div></div>
+<div class="card"><h2>${signup?'Create account':'Log in'}</h2><form id="auth"><label>I am a<select name="role"><option value="customer">Customer</option><option value="seller">Seller</option></select></label>${signup?'<label>Name<input name="name" required></label><label>Town<input name="town" required></label>':''}<label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" minlength="6" required></label>${signup?'<label>Phone<input name="phone" required></label><label>Craft (sellers who take bookings)<input name="craft" placeholder="Weaver, Potter, Live Painter"></label>':''}<button class="go">${signup?'Sign up':'Log in'}</button><button type="button" data-swap>${signup?'I have an account':'New here? Sign up'}</button></form></div></div>`;
+}else if(h.startsWith('p-')){
+const p=all().find(x=>x.id===h.slice(2));if(!p)return go('shop');
+if(pick.id!==p.id)pick={id:p.id,colour:'Red',size:p.kind==='saree'?'5.5 m':'Medium'};
+a.innerHTML=`<div class="two"><div class="card big">${pic(p,COL[pick.colour])}</div><div><h2>${esc(p.title)}</h2><h3>${rs(p.price)}</h3><p>${esc(p.about)}</p>
+<b>Colour: ${pick.colour}</b><div class="row">${Object.keys(COL).map(c=>`<button class="dot" style="background:${COL[c]}" data-col="${c}" aria-label="${c}" aria-pressed="${c===pick.colour}"></button>`).join('')}</div>
+<label>Size<select id="size">${opts(p.kind==='saree'?['5.5 m','6.3 m with blouse']:['Small','Medium','Large'])}</select></label>
+<p class="row"><button class="go" data-buy>Buy now</button><button data-add>Add to cart</button><button data-wish="${p.id}">${mine(wish).some(w=>w.id===p.id)?'♥ Wishlisted':'♡ Wishlist'}</button><button data-cust>Customise this</button></p>
+<div class="card"><b>Made by ${esc(p.maker)}</b><br>${esc(p.town)}<br>Phone: ${esc(p.phone||p.contact||'Not given')}<br>${p.email?'Email: '+esc(p.email):''}</div></div></div>`;
+$('#size').value=pick.size;
+}else if(h==='cart'||h==='wishlist'){
+if(need('customer'))return;
+const l=mine(h==='cart'?cart:wish),total=l.reduce((n,x)=>n+(all().find(p=>p.id===x.id)?.price||0)*(x.qty||1),0);
+a.innerHTML=`<h2>Your ${h}</h2>`+(l.length?l.map(x=>{const p=all().find(p=>p.id===x.id);return p?`<div class="card"><a href="#p-${p.id}">${esc(p.title)}</a> ${rs(p.price)} ${h==='cart'?`<br>${x.colour}, ${x.size}<div class="row"><button data-q="-1" data-i="${cart.indexOf(x)}">−</button>${x.qty}<button data-q="1" data-i="${cart.indexOf(x)}">+</button></div>`:`<div class="row"><a class="btn" href="#p-${p.id}">Choose colour and size</a><button data-wish="${p.id}">Remove</button></div>`}</div>`:''}).join('')+(h==='cart'?`<h3>Total ${rs(total)}</h3><a class="btn go" href="#pay">Proceed to payment</a>`:''):'<p>Nothing here yet. <a href="#shop">Go to shop</a></p>');
+}else if(h==='pay'){
+if(need('customer'))return;const l=mine(cart);if(!l.length)return go('cart');
+a.innerHTML=`<h2>Payment</h2><h3>Total ${rs(l.reduce((n,x)=>n+x.price*x.qty,0))}</h3><form id="pay"><label>Delivery address with PIN code<textarea name="address" required></textarea></label><label>Payment method<select name="method">${opts(['Cash on delivery','UPI on delivery'])}</select></label><button class="go">Place order</button><small>You pay the maker on delivery.</small></form>`;
+}else if(h==='custom'){
+if(need('customer'))return;
+a.innerHTML=`<h2>Customise a piece</h2><form id="req"><label>Product<input name="product" required value="${esc(pick.title||'')}"></label><label>Colour<select name="colour">${opts(['Same as photo',...Object.keys(COL),'Other'])}</select></label><label>Material<select name="material">${opts(['Same as photo','Cotton','Silk','Wood','Clay','Jute','Other'])}</select></label><label>Size<select name="size">${opts(['Same as photo','Small','Medium','Large','Own measurements'])}</select></label><label>Reference photo<input type="file" id="file" accept="image/*"></label><label>What should change?<textarea name="details" required></textarea></label><button class="go">Save request</button></form><h3>Your requests</h3>${mine(reqs).map(r=>`<div class="card">${esc([r.product||r.type,r.colour,r.material,r.size].filter(Boolean).join(', '))}: ${esc(r.details)}${r.photo?`<img class="pic" src="${esc(r.photo)}" alt="Reference">`:''}</div>`).join('')||'<p>None yet.</p>'}`;
+}else if(h==='artists'){
+a.innerHTML=`<h2>Book an artist</h2><div class="grid">${makers.filter(m=>m.craft).map(m=>`<div class="card"><b>${esc(m.name)}</b><div>${esc(m.craft)}<br>${esc(m.town)}<br>${esc(m.phone)}</div><button class="go" data-book="${m.id}">Book</button></div>`).join('')||'<p>No artists have joined yet.</p>'}</div>`;
+}else if(h==='book'){
+if(need('customer'))return;const m=makers.find(x=>x.id===artist);if(!m)return go('artists');
+a.innerHTML=`<h2>Book ${esc(m.name)}</h2><form id="book"><label>Date<input type="date" name="date" required></label><label>Time<select name="time">${opts(['Morning','Afternoon','Evening'])}</select></label><label>What do you need?<textarea name="details" required></textarea></label><button class="go">Send booking</button></form>`;
+}else if(h==='custom'){
+if(need('customer'))return;
+a.innerHTML=`<h2>Customise a piece</h2><form id="req"><label>Maker<select name="maker" required>${makers.map(m=>`<option value="${m.id}" ${m.id===pick.mid?'selected':''}>${esc(m.name)}, ${esc(m.town)}</option>`).join('')}</select></label><label>Product<input name="product" required value="${esc(pick.title||'')}"></label><label>Colour<select name="colour">${opts(['Same as photo',...Object.keys(COL),'Other'])}</select></label><label>Material<select name="material">${opts(['Same as photo','Cotton','Silk','Wood','Clay','Jute','Other'])}</select></label><label>Size<select name="size">${opts(['Same as photo','Small','Medium','Large','Own measurements'])}</select></label><label>Reference photo<input type="file" id="file" accept="image/*"></label><label>What should change?<textarea name="details" required></textarea></label><button class="go">Send request</button></form>`;
+}else if(h==='sell'){
+if(need('seller'))return;
+a.innerHTML=`<h2>Sell your work</h2><form id="add"><label>Product<select name="title">${opts(TYPES)}</select></label><label>Name, if Other<input name="other"></label><label>Category<select name="cat">${opts(CATS.slice(1))}</select></label><label>Price (₹)<input name="price" type="number" min="1" required></label><label>Product photo<input type="file" id="file" accept="image/*"></label><button class="go">Add listing</button></form>`;
+}else if(h==='account'){
+if(!me.role)return go('login');const sell=me.role==='seller';
+a.innerHTML=`<h2>${esc(me.name)} (${me.role})</h2><button data-out>Log out</button><h3>${sell?'Incoming':'Your'} orders, requests and bookings</h3>`+(rows.map(r=>`<div class="card"><b>${esc(r.kind)}: ${esc(r.title)}</b> (${esc(r.status)})<br>${esc(r.details)}${r.amount?'<br>'+rs(r.amount):''}${r.photo?`<img class="pic" src="${esc(r.photo)}" alt="Reference">`:''}${r.reply?'<br>Maker: '+esc(r.reply):''}${sell&&r.status==='new'?`<input id="r${r.id}" placeholder="Reply with price or date"><div class="row"><button class="go" data-set="accepted" data-id="${r.id}">Accept</button><button data-set="rejected" data-id="${r.id}">Reject</button></div>`:''}${!sell&&r.status==='new'?`<br><button data-set="cancelled" data-id="${r.id}">Cancel</button>`:''}</div>`).join('')||'<p>Nothing yet.</p>');
+}else{
+a.innerHTML=`<div class="hero"><h2>Weaves and crafts with a maker behind each one</h2>Pick a colour, save what you love, or ask for your own version.</div><p><input id="q" placeholder="Search products, makers or towns" value="${esc(query)}" aria-label="Search"></p><div class="row chips">${CATS.map(c=>`<button data-f="${c}" aria-pressed="${c===filter}">${c}</button>`).join('')}</div><div class="grid" id="grid"></div>`;grid();
+}
+window.scrollTo(0,0)}
+function addCart(p){const x=mine(cart).find(c=>c.id===p.id&&c.colour===pick.colour&&c.size===pick.size);if(x)x.qty++;else cart.push({id:p.id,title:p.title,price:Number(p.price),colour:pick.colour,size:pick.size,qty:1,by:me.contact});save('cart',cart)}
+function refresh(){const y=scrollY;render();scrollTo(0,y)}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,p=all().find(x=>x.id===pick.id);
+if('swap' in d){signup=!signup;render()}
+else if('out' in d){sb.auth.signOut().then(()=>{pick={};location.hash='login';start()})}
+else if(d.f){filter=d.f;go('shop')}
+else if(d.col){pick.colour=d.col;refresh()}
+else if(d.wish){if(need('customer'))return;const i=wish.findIndex(w=>w.id===d.wish&&w.by===me.contact);i<0?wish.push({id:d.wish,by:me.contact}):wish.splice(i,1);save('wish',wish);refresh()}
+else if('add' in d||'buy' in d){if(need('customer'))return;if(!p.mid)return say('This is a sample item and cannot be ordered.');addCart(p);if('buy' in d)go('pay');else{refresh();say('Added to cart.')}}
+else if(d.book){artist=d.book;if(!need('customer'))go('book')}
+else if(d.set){const reply=$('#r'+d.id)?.value||null;sb.from('requests').update(d.set==='cancelled'?{status:d.set}:{status:d.set,reply}).eq('id',d.id).then(({error})=>error?say(error.message):start())}
+else if('cust' in d){pick.title=p.title;pick.mid=p.mid;go('custom')}
+else if(d.q){const x=cart[d.i];x.qty+=Number(d.q);if(x.qty<1)cart.splice(d.i,1);save('cart',cart);refresh()}});
+let photo='';
+document.addEventListener('input',e=>{if(e.target.id==='q'){query=e.target.value;grid()}if(e.target.id==='size')pick.size=e.target.value});
+document.addEventListener('change',e=>{if(e.target.id!=='file')return;photo='';const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,500/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);photo=c.toDataURL('image/jpeg',.7);say('Photo added.')};im.onerror=()=>say('Choose a JPG or PNG photo.');im.src=r.result};r.readAsDataURL(f)});
+async function fetchData(){
+const {data:{session}}=await sb.auth.getSession(),uid=session?.user.id;
+const [m,p,r]=await Promise.all([sb.from('profiles').select('*'),sb.from('products').select('*').order('id',{ascending:false}),uid?sb.from('requests').select('*').order('id',{ascending:false}):{data:[]}]);
+const err=m.error||p.error||r.error;
+makers=(m.data||[]).filter(x=>x.role==='seller');rows=r.data||[];
+const u=(m.data||[]).find(x=>x.id===uid);me=u?{...u,contact:u.id}:{};
+items=(p.data||[]).map(x=>{const k=makers.find(y=>y.id===x.maker_id)||{};return{...x,id:'d'+x.id,mid:x.maker_id,kind:'bag',maker:k.name,town:k.town,phone:k.phone,about:'Listed by the maker.'}});
+return err}
+async function start(){const err=await fetchData();render();if(err)say('Database: '+err.message)}
+const send=list=>sb.from('requests').insert(list.map(x=>({...x,customer_id:me.id})));
+document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),btn=f.querySelector('button');btn.disabled=true;
+const who=me.name+', '+me.phone;let res={},next='account';
+if(f.id==='auth'){const {email,password,...info}=d;res=signup?await sb.auth.signUp({email,password,options:{data:info,emailRedirectTo:location.origin}}):await sb.auth.signInWithPassword({email,password});
+if(!res.error&&!res.data.session){btn.disabled=false;return say('Check your email to confirm, then log in.')}next='shop';if(!res.error)signup=false}
+if(f.id==='pay'){const l=mine(cart).map(x=>({x,p:items.find(p=>p.id===x.id)})).filter(o=>o.p);
+res=await send(l.map(({x,p})=>({kind:'order',maker_id:p.mid,title:p.title,amount:p.price*x.qty,details:`${x.qty} × ${x.colour}, ${x.size}. ${d.method}. Deliver to: ${d.address}. ${who}`})));if(!res.error){cart=cart.filter(x=>x.by!==me.id);save('cart',cart)}}
+if(f.id==='book')res=await send([{kind:'booking',maker_id:artist,title:d.date+', '+d.time,details:d.details+'. '+who}]);
+if(f.id==='req')res=await send([{kind:'custom',maker_id:d.maker,title:d.product,photo:photo||null,details:`${d.colour}, ${d.material}, ${d.size}. ${d.details}. ${who}`}]);
+if(f.id==='add'){const title=d.title==='Other'?d.other.trim():d.title;if(!title){btn.disabled=false;return say('Type the product name.')}next='shop';res=await sb.from('products').insert({maker_id:me.id,title,cat:d.cat,price:Number(d.price),photo:photo||null})}
+btn.disabled=false;if(res.error)return say(res.error.message);
+photo='';await fetchData();go(next)});
+addEventListener('hashchange',()=>{photo='';render()});
+sb.channel('live').on('postgres_changes',{event:'*',schema:'public'},async()=>{await fetchData();if(!$('#app form')&&!document.activeElement?.id?.startsWith('r'))refresh()}).subscribe();
+start();
+</script>
+</body>
+</html>
